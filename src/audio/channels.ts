@@ -1,0 +1,125 @@
+import type { ChannelDefinition, MixerState } from './types';
+
+export const BUILTIN_CHANNELS: ChannelDefinition[] = [
+  {
+    id: 'wht',
+    code: 'WHT',
+    name: 'White Noise',
+    description: 'Flat full-spectrum noise floor',
+    kind: 'procedural',
+    mode: 'white',
+    lfoRateHz: 0.11,
+    defaults: { gain: 0, filter: 0.72, lfo: 0, reverb: 0.05, muted: false },
+  },
+  {
+    id: 'pnk',
+    code: 'PNK',
+    name: 'Pink Noise',
+    description: '1/f balanced acoustic spectrum',
+    kind: 'procedural',
+    mode: 'pink',
+    lfoRateHz: 0.09,
+    defaults: { gain: 0.35, filter: 0.78, lfo: 0.15, reverb: 0.1, muted: false },
+  },
+  {
+    id: 'brn',
+    code: 'BRN',
+    name: 'Brown Noise',
+    description: 'Deep 1/f² low-frequency rumble',
+    kind: 'procedural',
+    mode: 'brown',
+    lfoRateHz: 0.07,
+    defaults: { gain: 0.52, filter: 0.68, lfo: 0.1, reverb: 0.12, muted: false },
+  },
+  {
+    id: 'ran',
+    code: 'RAN',
+    name: 'Rain',
+    description: 'Filtered wash with stereo droplets',
+    kind: 'procedural',
+    mode: 'rain',
+    lfoRateHz: 0.13,
+    defaults: { gain: 0, filter: 0.82, lfo: 0.2, reverb: 0.3, muted: false },
+  },
+  {
+    id: 'wnd',
+    code: 'WND',
+    name: 'Wind',
+    description: 'Resonant sweeping air current',
+    kind: 'procedural',
+    mode: 'wind',
+    lfoRateHz: 0.08,
+    defaults: { gain: 0, filter: 0.7, lfo: 0.35, reverb: 0.35, muted: false },
+  },
+  {
+    id: 'fan',
+    code: 'FAN',
+    name: 'Airframe',
+    description: 'Cabin airflow & low turbine hum',
+    kind: 'procedural',
+    mode: 'fan',
+    lfoRateHz: 0.06,
+    defaults: { gain: 0, filter: 0.65, lfo: 0.05, reverb: 0.15, muted: false },
+  },
+  {
+    id: 'sub',
+    code: 'SUB',
+    name: 'Sub-Drone',
+    description: 'Detuned 55 Hz harmonic bass bed',
+    kind: 'procedural',
+    mode: 'sub',
+    lfoRateHz: 0.05,
+    defaults: { gain: 0.22, filter: 0.58, lfo: 0.25, reverb: 0.4, muted: false },
+  },
+  {
+    id: 'car',
+    code: 'CAR',
+    name: 'Subcarrier',
+    description: 'RF noise floor & subtle carrier tone',
+    kind: 'procedural',
+    mode: 'carrier',
+    lfoRateHz: 0.14,
+    defaults: { gain: 0.15, filter: 0.62, lfo: 0.2, reverb: 0.35, muted: false },
+  },
+];
+
+export function createDefaultMixerState(channels: ChannelDefinition[] = BUILTIN_CHANNELS): MixerState {
+  const channelMap: MixerState['channels'] = {};
+  for (const ch of channels) {
+    channelMap[ch.id] = { ...ch.defaults };
+  }
+  return {
+    master: {
+      gain: 0.78,
+      filter: 0.88,
+    },
+    channels: channelMap,
+  };
+}
+
+export function normalizedToChannelFreq(value: number): number {
+  const clamped = Math.max(0, Math.min(1, value));
+  // Logarithmic 120 Hz -> 18,000 Hz
+  return 120 * Math.pow(150, clamped);
+}
+
+export function normalizedToMasterFreq(value: number): number {
+  const clamped = Math.max(0, Math.min(1, value));
+  // Logarithmic 200 Hz -> 20,000 Hz
+  return 200 * Math.pow(100, clamped);
+}
+
+export function formatFreq(hz: number): string {
+  if (hz >= 1000) {
+    return `${(hz / 1000).toFixed(hz >= 10000 ? 1 : 2)}k`;
+  }
+  return `${Math.round(hz)}Hz`;
+}
+
+export function formatGainDb(value: number, muted = false): string {
+  if (muted || value <= 0.001) return '-∞ dB';
+  // Quadratic fader taper to dB
+  const linear = value * value;
+  const db = 20 * Math.log10(linear);
+  return `${db >= 0 ? '+' : ''}${db.toFixed(1)}dB`;
+}
