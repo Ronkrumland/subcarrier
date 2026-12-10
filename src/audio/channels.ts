@@ -8,7 +8,6 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     description: 'Flat full-spectrum noise floor',
     kind: 'procedural',
     mode: 'white',
-    lfoRateHz: 0.11,
     defaults: { gain: 0, filter: 0.72, lfo: 0, lfoRate: 0.3, lfoTarget: 'both', reverb: 0.05, muted: false },
   },
   {
@@ -18,7 +17,6 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     description: '1/f balanced acoustic spectrum',
     kind: 'procedural',
     mode: 'pink',
-    lfoRateHz: 0.09,
     defaults: { gain: 0.35, filter: 0.78, lfo: 0.15, lfoRate: 0.25, lfoTarget: 'both', reverb: 0.1, muted: false },
   },
   {
@@ -28,7 +26,6 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     description: 'Deep 1/f² low-frequency rumble',
     kind: 'procedural',
     mode: 'brown',
-    lfoRateHz: 0.07,
     defaults: { gain: 0.52, filter: 0.68, lfo: 0.1, lfoRate: 0.2, lfoTarget: 'filter', reverb: 0.12, muted: false },
   },
   {
@@ -38,7 +35,6 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     description: 'Filtered wash with stereo droplets',
     kind: 'procedural',
     mode: 'rain',
-    lfoRateHz: 0.13,
     defaults: { gain: 0, filter: 0.82, lfo: 0.2, lfoRate: 0.34, lfoTarget: 'both', reverb: 0.3, muted: false },
   },
   {
@@ -48,7 +44,6 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     description: 'Resonant sweeping air current',
     kind: 'procedural',
     mode: 'wind',
-    lfoRateHz: 0.08,
     defaults: { gain: 0, filter: 0.7, lfo: 0.35, lfoRate: 0.22, lfoTarget: 'filter', reverb: 0.35, muted: false },
   },
   {
@@ -58,7 +53,6 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     description: 'Cabin airflow & low turbine hum',
     kind: 'procedural',
     mode: 'fan',
-    lfoRateHz: 0.06,
     defaults: { gain: 0, filter: 0.65, lfo: 0.05, lfoRate: 0.16, lfoTarget: 'volume', reverb: 0.15, muted: false },
   },
   {
@@ -68,7 +62,6 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     description: 'Detuned 55 Hz harmonic bass bed',
     kind: 'procedural',
     mode: 'sub',
-    lfoRateHz: 0.05,
     defaults: { gain: 0.22, filter: 0.58, lfo: 0.25, lfoRate: 0.12, lfoTarget: 'filter', reverb: 0.4, muted: false },
   },
   {
@@ -78,7 +71,6 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     description: 'RF noise floor & subtle carrier tone',
     kind: 'procedural',
     mode: 'carrier',
-    lfoRateHz: 0.14,
     defaults: { gain: 0.15, filter: 0.62, lfo: 0.2, lfoRate: 0.35, lfoTarget: 'both', reverb: 0.35, muted: false },
   },
 ];

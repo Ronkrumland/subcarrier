@@ -29,7 +29,6 @@ export interface ChannelDefinition {
   description: string;
   kind: ChannelKind;
   mode?: ProceduralMode;
-  lfoRateHz: number;
   defaults: ChannelParams;
   sampleId?: string;
 }

@@ -35,13 +35,14 @@ if (!appRoot) throw new Error('#app root missing');
 
 // Initial state hydration
 const channelDefs: ChannelDefinition[] = [...BUILTIN_CHANNELS];
+const savedSession = loadLastState();
 const initialState: MixerState = mergeStateWithChannels(
-  loadLastState() ?? BUILTIN_PRESETS[0].state,
+  savedSession?.state ?? BUILTIN_PRESETS[0].state,
   channelDefs
 );
 
 let state: MixerState = initialState;
-let activePresetId: string | null = BUILTIN_PRESETS[0].id;
+let activePresetId: string | null = savedSession ? savedSession.activePresetId : BUILTIN_PRESETS[0].id;
 let userPresets: PresetV1[] = loadUserPresets();
 let activeTimerMinutes: number | null = null;
 let saveDebounce: number | null = null;
@@ -104,7 +105,7 @@ appRoot.innerHTML = `
             <span class="param-label">Master Gain</span>
             <span class="param-val" id="master-gain-val"></span>
           </div>
-          <input class="rf-slider amber" id="master-gain" type="range" min="0" max="1" step="0.005" />
+          <input class="rf-slider amber" id="master-gain" type="range" min="0" max="1" step="0.005" aria-label="Master gain" />
         </div>
 
         <div class="param-row">
@@ -112,7 +113,7 @@ appRoot.innerHTML = `
             <span class="param-label">Master LPF</span>
             <span class="param-val" id="master-filter-val"></span>
           </div>
-          <input class="rf-slider cyan" id="master-filter" type="range" min="0" max="1" step="0.005" />
+          <input class="rf-slider cyan" id="master-filter" type="range" min="0" max="1" step="0.005" aria-label="Master low-pass filter" />
         </div>
       </div>
     </section>
@@ -152,13 +153,13 @@ const importBtn = document.getElementById('import-btn') as HTMLButtonElement;
 const sampleFileInput = document.getElementById('sample-file-input') as HTMLInputElement;
 const toastEl = document.getElementById('status-toast')!;
 
-// Visualizer
+// Visualizer (only animates while playing & visible)
 const visualizer = new SignalVisualizer(
   scopeCanvas,
   () => engine.getAnalyser(),
   () => engine.isPlaying()
 );
-visualizer.start();
+visualizer.syncPlayback(false);
 
 scopeModeBtn.addEventListener('click', () => {
   const next = visualizer.getMode() === 'scope' ? 'spectrum' : 'scope';
@@ -177,14 +178,25 @@ engine.onStateChange((playing) => {
   powerBtn.setAttribute('aria-pressed', String(playing));
   powerIcon.textContent = playing ? '■' : '▶';
   powerLabel.textContent = playing ? 'ON AIR' : 'STANDBY';
+  visualizer.syncPlayback(playing);
+  syncLfoAnimation(playing);
 });
 
-// Keyboard shortcut: Space toggles playback (when not typing in an input)
+// Keyboard shortcut: Space toggles playback (when not focused on an interactive control)
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
-    e.preventDefault();
-    void engine.togglePlay();
+  if (e.code !== 'Space') return;
+  const target = e.target;
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLButtonElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLAnchorElement
+  ) {
+    return;
   }
+  e.preventDefault();
+  void engine.togglePlay();
 });
 
 // Master sliders
@@ -253,12 +265,15 @@ presetSaveForm.addEventListener('submit', (e) => {
     presetNameInput.focus();
     return;
   }
-  userPresets = upsertUserPreset(name, state);
-  activePresetId = userPresets[0]?.id ?? null;
+  const existing = userPresets.find((p) => p.name.toLowerCase() === name.toLowerCase());
+  userPresets = upsertUserPreset(name, state, existing?.id);
+  const saved = existing ? userPresets.find((p) => p.id === existing.id) : userPresets[0];
+  activePresetId = saved?.id ?? null;
   presetNameInput.value = '';
   engine.updateMediaTitle(name);
   renderPresets();
-  showToast(`Saved preset "${name}"`);
+  scheduleSave();
+  showToast(existing ? `Updated preset "${name}"` : `Saved preset "${name}"`);
 });
 
 function renderPresets(): void {
@@ -352,14 +367,12 @@ function sampleRecordToDef(rec: StoredSampleRecord): ChannelDefinition {
     description: 'Imported audio loop',
     kind: 'sample',
     sampleId: rec.id,
-    lfoRateHz: 0.08,
     defaults: { gain: 0.5, filter: 0.9, lfo: 0, lfoRate: 0.25, lfoTarget: 'both', reverb: 0.15, muted: false },
   };
 }
 
-// Track LFO pip elements and phase for lightweight animation
+// Track LFO pip elements for phase-locked animation
 const lfoPips = new Map<string, HTMLElement>();
-const lfoPhases = new Map<string, number>();
 
 // Render Channel Rack
 function renderRack(): void {
@@ -392,7 +405,7 @@ function renderRack(): void {
           <span class="param-label" data-label="gain">Gain</span>
           <span class="param-val" data-readout="gain"></span>
         </div>
-        <input class="rf-slider amber" data-param="gain" type="range" min="0" max="1" step="0.005" />
+        <input class="rf-slider amber" data-param="gain" type="range" min="0" max="1" step="0.005" aria-label="${escapeHtml(def.name)} gain" />
       </div>
 
       <div class="ch-sub-params">
@@ -401,7 +414,7 @@ function renderRack(): void {
             <span class="param-label" data-label="filter">LPF</span>
             <span class="param-val" data-readout="filter"></span>
           </div>
-          <input class="rf-slider cyan" data-param="filter" type="range" min="0" max="1" step="0.005" />
+          <input class="rf-slider cyan" data-param="filter" type="range" min="0" max="1" step="0.005" aria-label="${escapeHtml(def.name)} low-pass filter" />
         </div>
 
         <div class="param-row">
@@ -409,7 +422,7 @@ function renderRack(): void {
             <span class="param-label" data-label="reverb">REV</span>
             <span class="param-val" data-readout="reverb"></span>
           </div>
-          <input class="rf-slider" data-param="reverb" type="range" min="0" max="1" step="0.01" />
+          <input class="rf-slider" data-param="reverb" type="range" min="0" max="1" step="0.01" aria-label="${escapeHtml(def.name)} reverb send" />
         </div>
       </div>
 
@@ -435,7 +448,7 @@ function renderRack(): void {
               <span class="param-label">Depth</span>
               <span class="param-val" data-readout="lfo"></span>
             </div>
-            <input class="rf-slider" data-param="lfo" type="range" min="0" max="1" step="0.01" />
+            <input class="rf-slider" data-param="lfo" type="range" min="0" max="1" step="0.01" aria-label="${escapeHtml(def.name)} LFO depth" />
           </div>
 
           <div class="param-row">
@@ -443,7 +456,7 @@ function renderRack(): void {
               <span class="param-label">Rate</span>
               <span class="param-val" data-readout="lfoRate"></span>
             </div>
-            <input class="rf-slider" data-param="lfoRate" type="range" min="0" max="1" step="0.005" />
+            <input class="rf-slider" data-param="lfoRate" type="range" min="0" max="1" step="0.005" aria-label="${escapeHtml(def.name)} LFO rate" />
           </div>
         </div>
       </div>
@@ -452,9 +465,6 @@ function renderRack(): void {
     const pip = card.querySelector<HTMLElement>('[data-lfo-pip]');
     if (pip) {
       lfoPips.set(def.id, pip);
-      if (!lfoPhases.has(def.id)) {
-        lfoPhases.set(def.id, Math.random() * Math.PI * 2);
-      }
     }
 
     const muteBtn = card.querySelector<HTMLButtonElement>('.mute-btn')!;
@@ -474,7 +484,6 @@ function renderRack(): void {
         const idx = channelDefs.findIndex((c) => c.id === def.id);
         if (idx !== -1) channelDefs.splice(idx, 1);
         delete state.channels[def.id];
-        lfoPhases.delete(def.id);
         if (def.sampleId) {
           await deleteSampleRecord(def.sampleId).catch(() => {});
         }
@@ -586,7 +595,7 @@ function markCustomMix(): void {
 function scheduleSave(): void {
   if (saveDebounce !== null) window.clearTimeout(saveDebounce);
   saveDebounce = window.setTimeout(() => {
-    saveLastState(state);
+    saveLastState(state, activePresetId);
     saveDebounce = null;
   }, 250);
 }
@@ -624,7 +633,7 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-// Hydrate any previously imported IndexedDB samples on startup
+// Hydrate any previously imported IndexedDB samples on startup without forcing AudioContext creation
 async function hydrateStoredSamples(): Promise<void> {
   const records = await loadAllSamples();
   if (records.length === 0) return;
@@ -632,48 +641,70 @@ async function hydrateStoredSamples(): Promise<void> {
   for (const rec of records) {
     const def = sampleRecordToDef(rec);
     channelDefs.push(def);
-    if (!state.channels[def.id]) {
-      state.channels[def.id] = { ...def.defaults };
-    }
-    // Defer decoding until first user audio gesture if context isn't unlocked,
-    // or decode immediately if allowed.
-    void engine.registerSampleChannel(def, rec.data).catch(() => {});
+    const restoredParams: ChannelParams = {
+      ...def.defaults,
+      ...(savedSession?.state.channels[def.id] ?? {}),
+    };
+    state.channels[def.id] = restoredParams;
+    engine.queueSampleChannel(def, rec.data, restoredParams);
   }
   renderRack();
 }
 
-// Lightweight animation loop for per-channel minimal LFO modulation pips
-let lastLfoFrameMs = performance.now();
-function animateLfoIndicators(nowMs: number): void {
-  const dt = Math.min(0.1, (nowMs - lastLfoFrameMs) / 1000);
-  lastLfoFrameMs = nowMs;
+// Phase-locked animation loop for per-channel LFO modulation pips (runs only while playing & visible)
+let lfoRafId: number | null = null;
 
-  if (!document.hidden) {
-    const playing = engine.isPlaying();
-    for (const [id, pip] of lfoPips) {
-      const p = state.channels[id];
-      if (!p || !playing || p.muted || p.gain <= 0.005 || p.lfo <= 0.005) {
-        pip.style.transform = 'translateX(0px)';
-        continue;
-      }
-      const rateHz = normalizedToLfoRate(p.lfoRate ?? 0.25);
-      const nextPhase = ((lfoPhases.get(id) ?? 0) + dt * rateHz * Math.PI * 2) % (Math.PI * 2);
-      lfoPhases.set(id, nextPhase);
-      // Max ±16px travel inside the 44px bipolar meter, scaled by depth
-      const offsetPx = Math.sin(nextPhase) * p.lfo * 16;
-      pip.style.transform = `translateX(${offsetPx.toFixed(2)}px)`;
-    }
+function resetLfoPips(): void {
+  for (const pip of lfoPips.values()) {
+    pip.style.transform = 'translateX(0px)';
+  }
+}
+
+function stepLfoIndicators(): void {
+  if (!engine.isPlaying() || document.hidden) {
+    lfoRafId = null;
+    resetLfoPips();
+    return;
   }
 
-  requestAnimationFrame(animateLfoIndicators);
+  for (const [id, pip] of lfoPips) {
+    const p = state.channels[id];
+    if (!p || p.muted || p.gain <= 0.005 || p.lfo <= 0.005) {
+      pip.style.transform = 'translateX(0px)';
+      continue;
+    }
+    const lfoSample = engine.getLfoValue(id);
+    // Max ±16px travel inside the 44px bipolar meter, scaled by depth
+    const offsetPx = lfoSample * p.lfo * 16;
+    pip.style.transform = `translateX(${offsetPx.toFixed(2)}px)`;
+  }
+
+  lfoRafId = requestAnimationFrame(stepLfoIndicators);
 }
+
+function syncLfoAnimation(playing: boolean): void {
+  if (playing && !document.hidden) {
+    if (lfoRafId === null) {
+      lfoRafId = requestAnimationFrame(stepLfoIndicators);
+    }
+  } else {
+    if (lfoRafId !== null) {
+      cancelAnimationFrame(lfoRafId);
+      lfoRafId = null;
+    }
+    resetLfoPips();
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  syncLfoAnimation(engine.isPlaying());
+});
 
 // Initial render
 syncMasterUI();
 renderPresets();
 renderRack();
 void hydrateStoredSamples();
-requestAnimationFrame(animateLfoIndicators);
 
 // Register Service Worker for offline PWA support
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

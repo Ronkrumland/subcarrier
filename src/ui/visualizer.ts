@@ -29,10 +29,21 @@ export class SignalVisualizer {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this.stop();
-      } else {
+      } else if (this.isPlaying()) {
         this.start();
+      } else {
+        this.drawFrame();
       }
     });
+  }
+
+  public syncPlayback(playing: boolean): void {
+    if (playing && !document.hidden) {
+      this.start();
+    } else {
+      this.stop();
+      this.drawFrame();
+    }
   }
 
   public setMode(mode: VisualizerMode): void {

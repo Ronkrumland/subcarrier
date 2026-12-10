@@ -11,11 +11,12 @@ export class ChannelStrip {
   private readonly lfoAmpDepth: GainNode;
   private readonly lfoFilterDepth: GainNode;
   private readonly lfoReverbDepth: GainNode;
+  private readonly lfoAnalyser: AnalyserNode;
+  private readonly lfoSampleBuf = new Float32Array(32);
   private readonly channelGain: GainNode;
   private readonly reverbSend: GainNode;
   private readonly sourceNodes: AudioNode[] = [];
   private readonly stoppableNodes: Array<{ stop: () => void }> = [];
-  private params: ChannelParams;
   private disposed = false;
 
   constructor(
@@ -28,7 +29,6 @@ export class ChannelStrip {
   ) {
     this.ctx = ctx;
     this.def = def;
-    this.params = { ...def.defaults };
 
     // Shared processing chain
     this.toneFilter = ctx.createBiquadFilter();
@@ -44,10 +44,13 @@ export class ChannelStrip {
     this.reverbSend = ctx.createGain();
     this.reverbSend.gain.value = 0;
 
-    // Channel LFO modulating both amplitude and filter cutoff smoothly
+    // Channel LFO modulating selected destination(s) smoothly
     this.lfoOsc = ctx.createOscillator();
     this.lfoOsc.type = 'sine';
-    this.lfoOsc.frequency.value = def.lfoRateHz;
+    this.lfoOsc.frequency.value = normalizedToLfoRate(def.defaults.lfoRate);
+
+    this.lfoAnalyser = ctx.createAnalyser();
+    this.lfoAnalyser.fftSize = 32;
 
     this.lfoAmpDepth = ctx.createGain();
     this.lfoAmpDepth.gain.value = 0;
@@ -58,6 +61,7 @@ export class ChannelStrip {
     this.lfoReverbDepth = ctx.createGain();
     this.lfoReverbDepth.gain.value = 0;
 
+    this.lfoOsc.connect(this.lfoAnalyser);
     this.lfoOsc.connect(this.lfoAmpDepth);
     this.lfoAmpDepth.connect(this.lfoGainNode.gain);
 
@@ -83,7 +87,7 @@ export class ChannelStrip {
       this.buildProceduralSource(def.mode ?? 'pink', useWorklet);
     }
 
-    this.applyParams(this.params, true);
+    this.applyParams(def.defaults, true);
   }
 
   private createNoiseSource(mode: NoiseWorkletMode, useWorklet: boolean): AudioNode {
@@ -251,9 +255,16 @@ export class ChannelStrip {
     }
   }
 
+  /** Returns the current real-time LFO oscillator sample in [-1, 1]. */
+  public getLfoValue(): number {
+    if (this.disposed) return 0;
+    this.lfoAnalyser.getFloatTimeDomainData(this.lfoSampleBuf);
+    const val = this.lfoSampleBuf[this.lfoSampleBuf.length - 1];
+    return Number.isFinite(val) ? val : 0;
+  }
+
   public applyParams(next: ChannelParams, immediate = false): void {
     if (this.disposed) return;
-    this.params = { ...next };
 
     const now = this.ctx.currentTime;
     const tau = immediate ? 0.005 : 0.045;
@@ -262,8 +273,15 @@ export class ChannelStrip {
     const targetGain = next.muted ? 0 : next.gain * next.gain;
     this.channelGain.gain.setTargetAtTime(targetGain, now, tau);
 
-    const cutoff = normalizedToChannelFreq(next.filter);
+    // Clamp cutoff safely below Nyquist
+    const maxSafeFreq = this.ctx.sampleRate * 0.45;
+    const cutoff = Math.min(maxSafeFreq, normalizedToChannelFreq(next.filter));
     this.toneFilter.frequency.setTargetAtTime(cutoff, now, tau);
+
+    // Reverb send base level
+    const reverb = Math.max(0, Math.min(1, next.reverb));
+    const baseReverbGain = reverb * 0.85;
+    this.reverbSend.gain.setTargetAtTime(baseReverbGain, now, tau);
 
     // LFO speed & destination routing
     const lfo = Math.max(0, Math.min(1, next.lfo));
@@ -272,17 +290,19 @@ export class ChannelStrip {
 
     const target = next.lfoTarget ?? 'both';
     const ampDepth = target === 'volume' ? lfo * 0.45 : target === 'both' ? lfo * 0.35 : 0;
-    const filterDepth =
+
+    // Keep filter modulation symmetric within [40 Hz, maxSafeFreq]
+    const maxFilterSwing = Math.max(0, Math.min(cutoff - 40, maxSafeFreq - cutoff));
+    const desiredFilterDepth =
       target === 'filter' ? lfo * cutoff * 0.42 : target === 'both' ? lfo * cutoff * 0.28 : 0;
-    const reverbDepth = target === 'reverb' ? lfo * 0.45 : 0;
+    const filterDepth = Math.min(desiredFilterDepth, maxFilterSwing);
+
+    // Keep reverb modulation >= 0 so reverbSend.gain never phase-inverts
+    const reverbDepth = target === 'reverb' ? Math.min(baseReverbGain, lfo * baseReverbGain) : 0;
 
     this.lfoAmpDepth.gain.setTargetAtTime(ampDepth, now, tau);
     this.lfoFilterDepth.gain.setTargetAtTime(filterDepth, now, tau);
     this.lfoReverbDepth.gain.setTargetAtTime(reverbDepth, now, tau);
-
-    // Reverb send
-    const reverb = Math.max(0, Math.min(1, next.reverb));
-    this.reverbSend.gain.setTargetAtTime(reverb * 0.85, now, tau);
   }
 
   public dispose(): void {
@@ -304,6 +324,7 @@ export class ChannelStrip {
     }
     this.toneFilter.disconnect();
     this.lfoGainNode.disconnect();
+    this.lfoAnalyser.disconnect();
     this.lfoAmpDepth.disconnect();
     this.lfoFilterDepth.disconnect();
     this.lfoReverbDepth.disconnect();

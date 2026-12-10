@@ -157,21 +157,44 @@ export function deleteUserPreset(id: string): PresetV1[] {
   return next;
 }
 
-export function saveLastState(state: MixerState): void {
+export interface SavedSession {
+  state: MixerState;
+  activePresetId: string | null;
+}
+
+export function saveLastState(state: MixerState, activePresetId: string | null): void {
   try {
-    localStorage.setItem(LAST_STATE_KEY, JSON.stringify(state));
+    const payload: SavedSession = { state, activePresetId };
+    localStorage.setItem(LAST_STATE_KEY, JSON.stringify(payload));
   } catch {
     // Ignore storage errors
   }
 }
 
-export function loadLastState(): MixerState | null {
+export function loadLastState(): SavedSession | null {
   try {
     const raw = localStorage.getItem(LAST_STATE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as MixerState;
-    if (!parsed || !parsed.master || !parsed.channels) return null;
-    return parsed;
+    const parsed = JSON.parse(raw);
+    if (!parsed) return null;
+
+    // Support current wrapped format { state, activePresetId }
+    if (parsed.state && parsed.state.master && parsed.state.channels) {
+      return {
+        state: parsed.state as MixerState,
+        activePresetId: typeof parsed.activePresetId === 'string' ? parsed.activePresetId : null,
+      };
+    }
+
+    // Backward-compatible fallback for older plain MixerState saves
+    if (parsed.master && parsed.channels) {
+      return {
+        state: parsed as MixerState,
+        activePresetId: null,
+      };
+    }
+
+    return null;
   } catch {
     return null;
   }
