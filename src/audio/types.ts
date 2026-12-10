@@ -10,11 +10,15 @@ export type ProceduralMode =
 
 export type ChannelKind = 'procedural' | 'sample';
 
+export type LfoTarget = 'filter' | 'volume' | 'both' | 'reverb';
+
 export interface ChannelParams {
-  gain: number;    // 0..1
-  filter: number;  // 0..1 (normalized log cutoff 120Hz..18000Hz)
-  lfo: number;     // 0..1 (modulation depth)
-  reverb: number;  // 0..1 (wet send)
+  gain: number;         // 0..1
+  filter: number;       // 0..1 (normalized log cutoff 120Hz..18000Hz)
+  lfo: number;          // 0..1 (modulation depth)
+  lfoRate: number;      // 0..1 (normalized log rate 0.03Hz..2.4Hz)
+  lfoTarget: LfoTarget; // destination routing
+  reverb: number;       // 0..1 (wet send)
   muted: boolean;
 }
 

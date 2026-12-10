@@ -1,5 +1,5 @@
 import { createFallbackNoiseBuffer, makeSeamlessLoopBuffer, type NoiseWorkletMode } from './fallbackNoise';
-import { normalizedToChannelFreq } from './channels';
+import { normalizedToChannelFreq, normalizedToLfoRate } from './channels';
 import type { ChannelDefinition, ChannelParams } from './types';
 
 export class ChannelStrip {
@@ -10,6 +10,7 @@ export class ChannelStrip {
   private readonly lfoOsc: OscillatorNode;
   private readonly lfoAmpDepth: GainNode;
   private readonly lfoFilterDepth: GainNode;
+  private readonly lfoReverbDepth: GainNode;
   private readonly channelGain: GainNode;
   private readonly reverbSend: GainNode;
   private readonly sourceNodes: AudioNode[] = [];
@@ -54,11 +55,17 @@ export class ChannelStrip {
     this.lfoFilterDepth = ctx.createGain();
     this.lfoFilterDepth.gain.value = 0;
 
+    this.lfoReverbDepth = ctx.createGain();
+    this.lfoReverbDepth.gain.value = 0;
+
     this.lfoOsc.connect(this.lfoAmpDepth);
     this.lfoAmpDepth.connect(this.lfoGainNode.gain);
 
     this.lfoOsc.connect(this.lfoFilterDepth);
     this.lfoFilterDepth.connect(this.toneFilter.frequency);
+
+    this.lfoOsc.connect(this.lfoReverbDepth);
+    this.lfoReverbDepth.connect(this.reverbSend.gain);
     this.lfoOsc.start();
     this.stoppableNodes.push(this.lfoOsc);
 
@@ -258,10 +265,20 @@ export class ChannelStrip {
     const cutoff = normalizedToChannelFreq(next.filter);
     this.toneFilter.frequency.setTargetAtTime(cutoff, now, tau);
 
-    // LFO modulates amplitude (±35% max) and filter cutoff (±28% of cutoff max)
+    // LFO speed & destination routing
     const lfo = Math.max(0, Math.min(1, next.lfo));
-    this.lfoAmpDepth.gain.setTargetAtTime(lfo * 0.35, now, tau);
-    this.lfoFilterDepth.gain.setTargetAtTime(lfo * cutoff * 0.28, now, tau);
+    const rateHz = normalizedToLfoRate(next.lfoRate ?? 0.25);
+    this.lfoOsc.frequency.setTargetAtTime(rateHz, now, tau);
+
+    const target = next.lfoTarget ?? 'both';
+    const ampDepth = target === 'volume' ? lfo * 0.45 : target === 'both' ? lfo * 0.35 : 0;
+    const filterDepth =
+      target === 'filter' ? lfo * cutoff * 0.42 : target === 'both' ? lfo * cutoff * 0.28 : 0;
+    const reverbDepth = target === 'reverb' ? lfo * 0.45 : 0;
+
+    this.lfoAmpDepth.gain.setTargetAtTime(ampDepth, now, tau);
+    this.lfoFilterDepth.gain.setTargetAtTime(filterDepth, now, tau);
+    this.lfoReverbDepth.gain.setTargetAtTime(reverbDepth, now, tau);
 
     // Reverb send
     const reverb = Math.max(0, Math.min(1, next.reverb));
@@ -289,6 +306,7 @@ export class ChannelStrip {
     this.lfoGainNode.disconnect();
     this.lfoAmpDepth.disconnect();
     this.lfoFilterDepth.disconnect();
+    this.lfoReverbDepth.disconnect();
     this.channelGain.disconnect();
     this.reverbSend.disconnect();
   }

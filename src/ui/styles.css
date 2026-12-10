@@ -548,10 +548,127 @@ input[type='range'].rf-slider.cyan::-moz-range-thumb {
 
 .ch-sub-params {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
   padding-top: 4px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.param-label.lfo-linked::after {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-cyan);
+  margin-left: 5px;
+  vertical-align: middle;
+  box-shadow: 0 0 5px rgba(56, 217, 192, 0.75);
+}
+
+/* Per-channel LFO module */
+.ch-lfo-box {
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ch-lfo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lfo-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.lfo-meter {
+  position: relative;
+  width: 44px;
+  height: 6px;
+  border-radius: 3px;
+  background: #07090c;
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.lfo-meter::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-strong);
+  transform: translateX(-0.5px);
+}
+
+.lfo-pip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transform: translateX(0px);
+  will-change: transform, opacity;
+}
+
+.ch-lfo-box.lfo-active .lfo-pip {
+  background: var(--accent-cyan);
+  box-shadow: 0 0 6px rgba(56, 217, 192, 0.9);
+}
+
+.lfo-route-group {
+  display: inline-flex;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  overflow: hidden;
+  background: #07090c;
+}
+
+.lfo-route-btn {
+  appearance: none;
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.04em;
+  padding: 2px 5px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.lfo-route-btn:last-child {
+  border-right: none;
+}
+
+.lfo-route-btn:hover {
+  color: var(--text-primary);
+}
+
+.lfo-route-btn.active {
+  background: var(--accent-cyan-dim);
+  color: var(--accent-cyan);
+}
+
+.ch-lfo-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
 }
 
 /* Timer popover group */

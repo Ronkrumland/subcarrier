@@ -4,11 +4,13 @@ import {
   createDefaultMixerState,
   formatFreq,
   formatGainDb,
+  formatLfoRate,
   normalizedToChannelFreq,
+  normalizedToLfoRate,
   normalizedToMasterFreq,
 } from './audio/channels';
 import { SubcarrierEngine } from './audio/engine';
-import type { ChannelDefinition, ChannelParams, MixerState, PresetV1 } from './audio/types';
+import type { ChannelDefinition, ChannelParams, LfoTarget, MixerState, PresetV1 } from './audio/types';
 import {
   BUILTIN_PRESETS,
   deleteUserPreset,
@@ -351,13 +353,18 @@ function sampleRecordToDef(rec: StoredSampleRecord): ChannelDefinition {
     kind: 'sample',
     sampleId: rec.id,
     lfoRateHz: 0.08,
-    defaults: { gain: 0.5, filter: 0.9, lfo: 0, reverb: 0.15, muted: false },
+    defaults: { gain: 0.5, filter: 0.9, lfo: 0, lfoRate: 0.25, lfoTarget: 'both', reverb: 0.15, muted: false },
   };
 }
+
+// Track LFO pip elements and phase for lightweight animation
+const lfoPips = new Map<string, HTMLElement>();
+const lfoPhases = new Map<string, number>();
 
 // Render Channel Rack
 function renderRack(): void {
   rackGridEl.innerHTML = '';
+  lfoPips.clear();
 
   for (const def of channelDefs) {
     const params = state.channels[def.id] ?? { ...def.defaults };
@@ -382,7 +389,7 @@ function renderRack(): void {
 
       <div class="param-row primary-gain">
         <div class="param-meta">
-          <span class="param-label">Gain</span>
+          <span class="param-label" data-label="gain">Gain</span>
           <span class="param-val" data-readout="gain"></span>
         </div>
         <input class="rf-slider amber" data-param="gain" type="range" min="0" max="1" step="0.005" />
@@ -391,7 +398,7 @@ function renderRack(): void {
       <div class="ch-sub-params">
         <div class="param-row">
           <div class="param-meta">
-            <span class="param-label">LPF</span>
+            <span class="param-label" data-label="filter">LPF</span>
             <span class="param-val" data-readout="filter"></span>
           </div>
           <input class="rf-slider cyan" data-param="filter" type="range" min="0" max="1" step="0.005" />
@@ -399,21 +406,56 @@ function renderRack(): void {
 
         <div class="param-row">
           <div class="param-meta">
-            <span class="param-label">LFO</span>
-            <span class="param-val" data-readout="lfo"></span>
-          </div>
-          <input class="rf-slider" data-param="lfo" type="range" min="0" max="1" step="0.01" />
-        </div>
-
-        <div class="param-row">
-          <div class="param-meta">
-            <span class="param-label">REV</span>
+            <span class="param-label" data-label="reverb">REV</span>
             <span class="param-val" data-readout="reverb"></span>
           </div>
           <input class="rf-slider" data-param="reverb" type="range" min="0" max="1" step="0.01" />
         </div>
       </div>
+
+      <div class="ch-lfo-box" data-lfo-box>
+        <div class="ch-lfo-header">
+          <div class="lfo-status">
+            <span class="param-label">LFO</span>
+            <div class="lfo-meter" aria-hidden="true">
+              <div class="lfo-pip" data-lfo-pip></div>
+            </div>
+          </div>
+          <div class="lfo-route-group" role="group" aria-label="LFO destination">
+            <button class="lfo-route-btn" type="button" data-lfo-target="filter" title="Route LFO to Filter">LPF</button>
+            <button class="lfo-route-btn" type="button" data-lfo-target="volume" title="Route LFO to Volume">VOL</button>
+            <button class="lfo-route-btn" type="button" data-lfo-target="both" title="Route LFO to Filter + Volume">F+V</button>
+            <button class="lfo-route-btn" type="button" data-lfo-target="reverb" title="Route LFO to Reverb">REV</button>
+          </div>
+        </div>
+
+        <div class="ch-lfo-sliders">
+          <div class="param-row">
+            <div class="param-meta">
+              <span class="param-label">Depth</span>
+              <span class="param-val" data-readout="lfo"></span>
+            </div>
+            <input class="rf-slider" data-param="lfo" type="range" min="0" max="1" step="0.01" />
+          </div>
+
+          <div class="param-row">
+            <div class="param-meta">
+              <span class="param-label">Rate</span>
+              <span class="param-val" data-readout="lfoRate"></span>
+            </div>
+            <input class="rf-slider" data-param="lfoRate" type="range" min="0" max="1" step="0.005" />
+          </div>
+        </div>
+      </div>
     `;
+
+    const pip = card.querySelector<HTMLElement>('[data-lfo-pip]');
+    if (pip) {
+      lfoPips.set(def.id, pip);
+      if (!lfoPhases.has(def.id)) {
+        lfoPhases.set(def.id, Math.random() * Math.PI * 2);
+      }
+    }
 
     const muteBtn = card.querySelector<HTMLButtonElement>('.mute-btn')!;
     muteBtn.addEventListener('click', () => {
@@ -432,6 +474,7 @@ function renderRack(): void {
         const idx = channelDefs.findIndex((c) => c.id === def.id);
         if (idx !== -1) channelDefs.splice(idx, 1);
         delete state.channels[def.id];
+        lfoPhases.delete(def.id);
         if (def.sampleId) {
           await deleteSampleRecord(def.sampleId).catch(() => {});
         }
@@ -441,8 +484,23 @@ function renderRack(): void {
       });
     }
 
+    card.querySelectorAll<HTMLButtonElement>('[data-lfo-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.lfoTarget as LfoTarget;
+        const cur = state.channels[def.id];
+        cur.lfoTarget = target;
+        markCustomMix();
+        engine.setChannel(def.id, cur);
+        syncChannelCard(card, cur);
+        scheduleSave();
+      });
+    });
+
     card.querySelectorAll<HTMLInputElement>('[data-param]').forEach((input) => {
-      const paramKey = input.dataset.param as keyof Pick<ChannelParams, 'gain' | 'filter' | 'lfo' | 'reverb'>;
+      const paramKey = input.dataset.param as keyof Pick<
+        ChannelParams,
+        'gain' | 'filter' | 'lfo' | 'lfoRate' | 'reverb'
+      >;
       input.addEventListener('input', () => {
         const cur = state.channels[def.id];
         cur[paramKey] = parseFloat(input.value);
@@ -466,13 +524,35 @@ function syncMasterUI(): void {
 }
 
 function syncChannelCard(card: HTMLElement, params: ChannelParams): void {
-  card.classList.toggle('active', params.gain > 0.005);
+  const isActive = params.gain > 0.005;
+  const lfoActive = isActive && !params.muted && params.lfo > 0.005;
+  const target = params.lfoTarget ?? 'both';
+
+  card.classList.toggle('active', isActive);
   card.classList.toggle('muted', params.muted);
 
   const muteBtn = card.querySelector<HTMLButtonElement>('.mute-btn');
   if (muteBtn) muteBtn.classList.toggle('muted-on', params.muted);
 
-  const setVal = (key: keyof Pick<ChannelParams, 'gain' | 'filter' | 'lfo' | 'reverb'>, text: string) => {
+  const lfoBox = card.querySelector<HTMLElement>('[data-lfo-box]');
+  if (lfoBox) lfoBox.classList.toggle('lfo-active', lfoActive);
+
+  card.querySelectorAll<HTMLButtonElement>('[data-lfo-target]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lfoTarget === target);
+  });
+
+  // Highlight modulated parameter label(s)
+  const gainLbl = card.querySelector<HTMLElement>('[data-label="gain"]');
+  const filterLbl = card.querySelector<HTMLElement>('[data-label="filter"]');
+  const reverbLbl = card.querySelector<HTMLElement>('[data-label="reverb"]');
+  if (gainLbl) gainLbl.classList.toggle('lfo-linked', lfoActive && (target === 'volume' || target === 'both'));
+  if (filterLbl) filterLbl.classList.toggle('lfo-linked', lfoActive && (target === 'filter' || target === 'both'));
+  if (reverbLbl) reverbLbl.classList.toggle('lfo-linked', lfoActive && target === 'reverb');
+
+  const setVal = (
+    key: keyof Pick<ChannelParams, 'gain' | 'filter' | 'lfo' | 'lfoRate' | 'reverb'>,
+    text: string
+  ) => {
     const slider = card.querySelector<HTMLInputElement>(`[data-param="${key}"]`);
     const readout = card.querySelector<HTMLElement>(`[data-readout="${key}"]`);
     if (slider) slider.value = String(params[key]);
@@ -482,6 +562,7 @@ function syncChannelCard(card: HTMLElement, params: ChannelParams): void {
   setVal('gain', formatGainDb(params.gain, params.muted));
   setVal('filter', formatFreq(normalizedToChannelFreq(params.filter)));
   setVal('lfo', `${Math.round(params.lfo * 100)}%`);
+  setVal('lfoRate', formatLfoRate(normalizedToLfoRate(params.lfoRate ?? 0.25)));
   setVal('reverb', `${Math.round(params.reverb * 100)}%`);
 }
 
@@ -561,11 +642,38 @@ async function hydrateStoredSamples(): Promise<void> {
   renderRack();
 }
 
+// Lightweight animation loop for per-channel minimal LFO modulation pips
+let lastLfoFrameMs = performance.now();
+function animateLfoIndicators(nowMs: number): void {
+  const dt = Math.min(0.1, (nowMs - lastLfoFrameMs) / 1000);
+  lastLfoFrameMs = nowMs;
+
+  if (!document.hidden) {
+    const playing = engine.isPlaying();
+    for (const [id, pip] of lfoPips) {
+      const p = state.channels[id];
+      if (!p || !playing || p.muted || p.gain <= 0.005 || p.lfo <= 0.005) {
+        pip.style.transform = 'translateX(0px)';
+        continue;
+      }
+      const rateHz = normalizedToLfoRate(p.lfoRate ?? 0.25);
+      const nextPhase = ((lfoPhases.get(id) ?? 0) + dt * rateHz * Math.PI * 2) % (Math.PI * 2);
+      lfoPhases.set(id, nextPhase);
+      // Max ±16px travel inside the 44px bipolar meter, scaled by depth
+      const offsetPx = Math.sin(nextPhase) * p.lfo * 16;
+      pip.style.transform = `translateX(${offsetPx.toFixed(2)}px)`;
+    }
+  }
+
+  requestAnimationFrame(animateLfoIndicators);
+}
+
 // Initial render
 syncMasterUI();
 renderPresets();
 renderRack();
 void hydrateStoredSamples();
+requestAnimationFrame(animateLfoIndicators);
 
 // Register Service Worker for offline PWA support
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

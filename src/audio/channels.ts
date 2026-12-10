@@ -9,7 +9,7 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     kind: 'procedural',
     mode: 'white',
     lfoRateHz: 0.11,
-    defaults: { gain: 0, filter: 0.72, lfo: 0, reverb: 0.05, muted: false },
+    defaults: { gain: 0, filter: 0.72, lfo: 0, lfoRate: 0.3, lfoTarget: 'both', reverb: 0.05, muted: false },
   },
   {
     id: 'pnk',
@@ -19,7 +19,7 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     kind: 'procedural',
     mode: 'pink',
     lfoRateHz: 0.09,
-    defaults: { gain: 0.35, filter: 0.78, lfo: 0.15, reverb: 0.1, muted: false },
+    defaults: { gain: 0.35, filter: 0.78, lfo: 0.15, lfoRate: 0.25, lfoTarget: 'both', reverb: 0.1, muted: false },
   },
   {
     id: 'brn',
@@ -29,7 +29,7 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     kind: 'procedural',
     mode: 'brown',
     lfoRateHz: 0.07,
-    defaults: { gain: 0.52, filter: 0.68, lfo: 0.1, reverb: 0.12, muted: false },
+    defaults: { gain: 0.52, filter: 0.68, lfo: 0.1, lfoRate: 0.2, lfoTarget: 'filter', reverb: 0.12, muted: false },
   },
   {
     id: 'ran',
@@ -39,7 +39,7 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     kind: 'procedural',
     mode: 'rain',
     lfoRateHz: 0.13,
-    defaults: { gain: 0, filter: 0.82, lfo: 0.2, reverb: 0.3, muted: false },
+    defaults: { gain: 0, filter: 0.82, lfo: 0.2, lfoRate: 0.34, lfoTarget: 'both', reverb: 0.3, muted: false },
   },
   {
     id: 'wnd',
@@ -49,7 +49,7 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     kind: 'procedural',
     mode: 'wind',
     lfoRateHz: 0.08,
-    defaults: { gain: 0, filter: 0.7, lfo: 0.35, reverb: 0.35, muted: false },
+    defaults: { gain: 0, filter: 0.7, lfo: 0.35, lfoRate: 0.22, lfoTarget: 'filter', reverb: 0.35, muted: false },
   },
   {
     id: 'fan',
@@ -59,7 +59,7 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     kind: 'procedural',
     mode: 'fan',
     lfoRateHz: 0.06,
-    defaults: { gain: 0, filter: 0.65, lfo: 0.05, reverb: 0.15, muted: false },
+    defaults: { gain: 0, filter: 0.65, lfo: 0.05, lfoRate: 0.16, lfoTarget: 'volume', reverb: 0.15, muted: false },
   },
   {
     id: 'sub',
@@ -69,7 +69,7 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     kind: 'procedural',
     mode: 'sub',
     lfoRateHz: 0.05,
-    defaults: { gain: 0.22, filter: 0.58, lfo: 0.25, reverb: 0.4, muted: false },
+    defaults: { gain: 0.22, filter: 0.58, lfo: 0.25, lfoRate: 0.12, lfoTarget: 'filter', reverb: 0.4, muted: false },
   },
   {
     id: 'car',
@@ -79,7 +79,7 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     kind: 'procedural',
     mode: 'carrier',
     lfoRateHz: 0.14,
-    defaults: { gain: 0.15, filter: 0.62, lfo: 0.2, reverb: 0.35, muted: false },
+    defaults: { gain: 0.15, filter: 0.62, lfo: 0.2, lfoRate: 0.35, lfoTarget: 'both', reverb: 0.35, muted: false },
   },
 ];
 
@@ -107,6 +107,19 @@ export function normalizedToMasterFreq(value: number): number {
   const clamped = Math.max(0, Math.min(1, value));
   // Logarithmic 200 Hz -> 20,000 Hz
   return 200 * Math.pow(100, clamped);
+}
+
+export function normalizedToLfoRate(value: number): number {
+  const clamped = Math.max(0, Math.min(1, value));
+  // Logarithmic 0.03 Hz -> 2.4 Hz
+  return 0.03 * Math.pow(80, clamped);
+}
+
+export function formatLfoRate(hz: number): string {
+  if (hz >= 1) {
+    return `${hz.toFixed(1)}Hz`;
+  }
+  return `${hz.toFixed(2)}Hz`;
 }
 
 export function formatFreq(hz: number): string {
