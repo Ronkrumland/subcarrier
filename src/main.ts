@@ -202,6 +202,7 @@ window.addEventListener('keydown', (e) => {
 // Master sliders
 masterGainInput.addEventListener('input', () => {
   state.master.gain = parseFloat(masterGainInput.value);
+  markCustomMix();
   engine.setMaster(state.master);
   syncMasterUI();
   scheduleSave();
@@ -209,6 +210,7 @@ masterGainInput.addEventListener('input', () => {
 
 masterFilterInput.addEventListener('input', () => {
   state.master.filter = parseFloat(masterFilterInput.value);
+  markCustomMix();
   engine.setMaster(state.master);
   syncMasterUI();
   scheduleSave();

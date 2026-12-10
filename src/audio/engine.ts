@@ -159,8 +159,10 @@ export class SubcarrierEngine {
   private async flushPendingSamples(ctx: AudioContext): Promise<void> {
     const entries = Array.from(this.pendingSamples.entries());
     for (const [id, item] of entries) {
+      if (this.pendingSamples.get(id) !== item) continue;
       try {
         const decoded = await ctx.decodeAudioData(item.data.slice(0));
+        if (this.pendingSamples.get(id) !== item) continue;
         if (item.def.sampleId) {
           this.sampleBuffers.set(item.def.sampleId, decoded);
         }
@@ -258,7 +260,7 @@ export class SubcarrierEngine {
       await this.iosAudio.start();
       if (!this.playing) return;
 
-      if (this.masterGain) {
+      if (this.masterGain && this.fadeTimeout === null) {
         const now = ctx.currentTime;
         const target = this.state.master.gain * this.state.master.gain;
         this.masterGain.gain.cancelScheduledValues(now);
@@ -335,8 +337,7 @@ export class SubcarrierEngine {
     if (!this.ctx || !this.masterFilter || !this.masterGain) return;
     const now = this.ctx.currentTime;
     this.masterFilter.frequency.setTargetAtTime(normalizedToMasterFreq(master.filter), now, 0.045);
-    if (this.playing) {
-      this.cancelFade();
+    if (this.playing && this.fadeTimeout === null) {
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setTargetAtTime(master.gain * master.gain, now, 0.045);
     }
