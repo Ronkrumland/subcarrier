@@ -8,6 +8,7 @@ import {
   normalizedToChannelFreq,
   normalizedToLfoRate,
   normalizedToMasterFreq,
+  thunderInterval,
 } from './audio/channels';
 import { SubcarrierEngine } from './audio/engine';
 import type { ChannelDefinition, ChannelParams, LfoTarget, MixerState, PresetV1 } from './audio/types';
@@ -428,6 +429,23 @@ function renderRack(): void {
         </div>
       </div>
 
+      ${def.mode === 'thunder' ? `
+        <div class="param-row">
+          <div class="param-meta">
+            <span class="param-label">Distance</span>
+            <span class="param-val" data-readout="closeChance"></span>
+          </div>
+          <input class="rf-slider cyan" data-param="closeChance" type="range" min="0" max="1" step="0.01" aria-label="Thunder distance mix" />
+        </div>
+        <div class="param-row">
+          <div class="param-meta">
+            <span class="param-label">Frequency</span>
+            <span class="param-val" data-readout="thunderRate"></span>
+          </div>
+          <input class="rf-slider" data-param="thunderRate" type="range" min="0" max="1" step="0.01" aria-label="Thunder frequency" />
+        </div>
+      ` : ''}
+
       <div class="ch-lfo-box" data-lfo-box>
         <div class="ch-lfo-header">
           <div class="lfo-status">
@@ -510,7 +528,7 @@ function renderRack(): void {
     card.querySelectorAll<HTMLInputElement>('[data-param]').forEach((input) => {
       const paramKey = input.dataset.param as keyof Pick<
         ChannelParams,
-        'gain' | 'filter' | 'lfo' | 'lfoRate' | 'reverb'
+        'gain' | 'filter' | 'lfo' | 'lfoRate' | 'reverb' | 'closeChance' | 'thunderRate'
       >;
       input.addEventListener('input', () => {
         const cur = state.channels[def.id];
@@ -561,15 +579,23 @@ function syncChannelCard(card: HTMLElement, params: ChannelParams): void {
   if (reverbLbl) reverbLbl.classList.toggle('lfo-linked', lfoActive && target === 'reverb');
 
   const setVal = (
-    key: keyof Pick<ChannelParams, 'gain' | 'filter' | 'lfo' | 'lfoRate' | 'reverb'>,
+    key: keyof Pick<ChannelParams, 'gain' | 'filter' | 'lfo' | 'lfoRate' | 'reverb' | 'closeChance' | 'thunderRate'>,
     text: string
   ) => {
     const slider = card.querySelector<HTMLInputElement>(`[data-param="${key}"]`);
     const readout = card.querySelector<HTMLElement>(`[data-readout="${key}"]`);
-    if (slider) slider.value = String(params[key]);
+    if (slider) {
+      slider.value = String(params[key]);
+      slider.setAttribute('aria-valuetext', text);
+    }
     if (readout) readout.textContent = text;
   };
 
+  if (params.closeChance !== undefined && params.thunderRate !== undefined) {
+    const close = Math.round(params.closeChance * 100);
+    setVal('closeChance', `${100 - close}% distant / ${close}% close`);
+    setVal('thunderRate', `Every ${Math.round(thunderInterval(params.thunderRate))}s avg`);
+  }
   setVal('gain', formatGainDb(params.gain, params.muted));
   setVal('filter', formatFreq(normalizedToChannelFreq(params.filter)));
   setVal('lfo', `${Math.round(params.lfo * 100)}%`);

@@ -3,6 +3,7 @@ export type ProceduralMode =
   | 'pink'
   | 'brown'
   | 'rain'
+  | 'thunder'
   | 'wind'
   | 'fan'
   | 'sub'
@@ -20,6 +21,8 @@ export interface ChannelParams {
   lfoTarget: LfoTarget; // destination routing
   reverb: number;       // 0..1 (wet send)
   muted: boolean;
+  closeChance?: number; // probability of a nearby strike
+  thunderRate?: number; // normalized, higher means more frequent
 }
 
 export interface ChannelDefinition {

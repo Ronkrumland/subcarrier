@@ -38,6 +38,18 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     defaults: { gain: 0, filter: 0.82, lfo: 0.2, lfoRate: 0.34, lfoTarget: 'both', reverb: 0.3, muted: false },
   },
   {
+    id: 'thn',
+    code: 'THN',
+    name: 'Thunder',
+    description: 'Distant rolls & sharp nearby cracks',
+    kind: 'procedural',
+    mode: 'thunder',
+    defaults: {
+      gain: 0, filter: 0.88, lfo: 0, lfoRate: 0.2, lfoTarget: 'filter', reverb: 0.32, muted: false,
+      closeChance: 0.3, thunderRate: 0.5,
+    },
+  },
+  {
     id: 'wnd',
     code: 'WND',
     name: 'Wind',
@@ -99,6 +111,10 @@ export function normalizedToMasterFreq(value: number): number {
   const clamped = Math.max(0, Math.min(1, value));
   // Logarithmic 200 Hz -> 20,000 Hz
   return 200 * Math.pow(100, clamped);
+}
+
+export function thunderInterval(rate: number): number {
+  return 120 * Math.pow(5 / 120, rate);
 }
 
 export function normalizedToLfoRate(value: number): number {

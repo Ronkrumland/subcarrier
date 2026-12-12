@@ -4,6 +4,7 @@ An RF-inspired ambient sound and white noise synthesizer for the web, built with
 
 ## Features
 
+- **Thunder (THN)** starts silent. Raise Gain to hear a strike. Distance sets the odds of a distant roll versus a nearby crack. Frequency sets the average gap from 120 seconds down to 5 seconds. Each strike varies in timing, tone, intensity and echoes.
 - **Hybrid Audio Engine:** Real-time `AudioWorklet` stereo procedural noise (White, Pink, Brown, Rain, Wind, Airframe, Sub-Drone, RF Subcarrier) with automatic `AudioBuffer` fallback, plus seamless crossfade-looped sample playback.
 - **Sample Import:** Import local `.wav`, `.mp3`, `.ogg`, or `.m4a` files via **+ SAMPLE**; loops are crossfaded automatically and stored offline in `IndexedDB`.
 - **Per-Channel Signal Chain:** Gain fader + mute, Low-Pass Filter (`LPF`), slow organic drift (`LFO`), and wet send (`REV`) to a procedurally generated stereo ambient reverb bus.
