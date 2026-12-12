@@ -4,6 +4,7 @@ export type ProceduralMode =
   | 'brown'
   | 'rain'
   | 'thunder'
+  | 'train'
   | 'wind'
   | 'fan'
   | 'sub'
@@ -13,6 +14,8 @@ export type ChannelKind = 'procedural' | 'sample';
 
 export type LfoTarget = 'filter' | 'volume' | 'both' | 'reverb';
 
+export type TrainLocale = 'us' | 'ca' | 'eu';
+
 export interface ChannelParams {
   gain: number;         // 0..1
   filter: number;       // 0..1 (normalized log cutoff 120Hz..18000Hz)
@@ -21,6 +24,9 @@ export interface ChannelParams {
   lfoTarget: LfoTarget; // destination routing
   reverb: number;       // 0..1 (wet send)
   muted: boolean;
+  trainLocale?: TrainLocale;
+  trainDistance?: number;
+  trainRate?: number;
   closeChance?: number; // probability of a nearby strike
   thunderRate?: number; // normalized, higher means more frequent
 }

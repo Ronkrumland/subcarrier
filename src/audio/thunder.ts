@@ -1,3 +1,4 @@
+import { EventClock } from './eventClock';
 import { thunderInterval } from './channels';
 import { createFallbackNoiseBuffer } from './fallbackNoise';
 import type { ChannelParams } from './types';
@@ -8,57 +9,23 @@ function between(low: number, high: number): number {
 
 export class Thunder {
   private noise?: AudioBuffer;
-  private clock?: ConstantSourceNode;
+  private clock: EventClock;
   private closeChance = 0;
-  private interval = 0;
-  private lastStrike?: number;
-  private jitter = 1;
 
-  constructor(private ctx: AudioContext, private output: AudioNode) {}
+  constructor(private ctx: AudioContext, private output: AudioNode) {
+    this.clock = new EventClock(ctx, output, start => {
+      this.noise ??= createFallbackNoiseBuffer(ctx, 'brown', 4);
+      this.strike(start, Math.random() < this.closeChance);
+    });
+  }
 
   update(params: ChannelParams): void {
-    if (params.muted || !params.gain) {
-      this.stop();
-      return;
-    }
-
     this.closeChance = params.closeChance ?? 0.3;
-    const interval = thunderInterval(params.thunderRate ?? 0.5);
-    if (!this.clock) {
-      this.schedule(this.ctx.currentTime + 0.45);
-    } else if (this.lastStrike !== undefined && interval !== this.interval) {
-      // Replace the pending stop time without restarting the wait on every drag.
-      this.clock.stop(Math.max(this.ctx.currentTime, this.lastStrike + interval * this.jitter));
-    }
-    this.interval = interval;
+    this.clock.update(!params.muted && params.gain > 0, thunderInterval(params.thunderRate ?? 0.5));
   }
 
   stop(): void {
-    if (!this.clock) return;
-    this.clock.onended = null;
     this.clock.stop();
-    this.clock.disconnect();
-    this.clock = undefined;
-    this.lastStrike = undefined;
-  }
-
-  private schedule(time: number): void {
-    // A silent audio clock pauses with playback and avoids background timer throttling.
-    const clock = this.ctx.createConstantSource();
-    clock.offset.value = 0;
-    clock.connect(this.output);
-    clock.onended = () => {
-      clock.disconnect();
-      if (this.clock !== clock) return;
-      this.noise ??= createFallbackNoiseBuffer(this.ctx, 'brown', 4);
-      this.lastStrike = this.ctx.currentTime;
-      this.strike(this.lastStrike, Math.random() < this.closeChance);
-      this.jitter = between(0.65, 1.35);
-      this.schedule(this.lastStrike + this.interval * this.jitter);
-    };
-    this.clock = clock;
-    clock.start();
-    clock.stop(time);
   }
 
   private strike(start: number, close: boolean): void {

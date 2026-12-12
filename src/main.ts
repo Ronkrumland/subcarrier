@@ -9,6 +9,7 @@ import {
   normalizedToLfoRate,
   normalizedToMasterFreq,
   thunderInterval,
+  trainInterval,
 } from './audio/channels';
 import { SubcarrierEngine } from './audio/engine';
 import type { ChannelDefinition, ChannelParams, LfoTarget, MixerState, PresetV1 } from './audio/types';
@@ -389,6 +390,8 @@ function renderRack(): void {
     const card = document.createElement('article');
     card.className = 'channel-card';
     card.dataset.channelId = def.id;
+    const distanceKey = def.mode === 'train' ? 'trainDistance' : 'closeChance';
+    const rateKey = def.mode === 'train' ? 'trainRate' : 'thunderRate';
 
     card.innerHTML = `
       <div class="ch-header">
@@ -429,20 +432,31 @@ function renderRack(): void {
         </div>
       </div>
 
-      ${def.mode === 'thunder' ? `
+      ${def.mode === 'train' ? `
+        <label class="param-meta">
+          <span class="param-label">Locale</span>
+          <select class="train-locale" aria-label="Train horn locale">
+            <option value="us">U.S. · K5LA</option>
+            <option value="ca">Canada · Five-flute</option>
+            <option value="eu">Europe · Two-tone</option>
+          </select>
+        </label>
+      ` : ''}
+
+      ${def.mode === 'train' || def.mode === 'thunder' ? `
         <div class="param-row">
           <div class="param-meta">
             <span class="param-label">Distance</span>
-            <span class="param-val" data-readout="closeChance"></span>
+            <span class="param-val" data-readout="${distanceKey}"></span>
           </div>
-          <input class="rf-slider cyan" data-param="closeChance" type="range" min="0" max="1" step="0.01" aria-label="Thunder distance mix" />
+          <input class="rf-slider cyan" data-param="${distanceKey}" type="range" min="0" max="1" step="0.01" aria-label="${def.name} distance" />
         </div>
         <div class="param-row">
           <div class="param-meta">
             <span class="param-label">Frequency</span>
-            <span class="param-val" data-readout="thunderRate"></span>
+            <span class="param-val" data-readout="${rateKey}"></span>
           </div>
-          <input class="rf-slider" data-param="thunderRate" type="range" min="0" max="1" step="0.01" aria-label="Thunder frequency" />
+          <input class="rf-slider" data-param="${rateKey}" type="range" min="0" max="1" step="0.01" aria-label="${def.name} frequency" />
         </div>
       ` : ''}
 
@@ -525,11 +539,17 @@ function renderRack(): void {
       });
     });
 
+    const locale = card.querySelector<HTMLSelectElement>('.train-locale');
+    locale?.addEventListener('change', () => {
+      const cur = state.channels[def.id];
+      cur.trainLocale = locale.value as ChannelParams['trainLocale'];
+      markCustomMix();
+      engine.setChannel(def.id, cur);
+      scheduleSave();
+    });
+
     card.querySelectorAll<HTMLInputElement>('[data-param]').forEach((input) => {
-      const paramKey = input.dataset.param as keyof Pick<
-        ChannelParams,
-        'gain' | 'filter' | 'lfo' | 'lfoRate' | 'reverb' | 'closeChance' | 'thunderRate'
-      >;
+      const paramKey = input.dataset.param as SliderKey;
       input.addEventListener('input', () => {
         const cur = state.channels[def.id];
         cur[paramKey] = parseFloat(input.value);
@@ -551,6 +571,8 @@ function syncMasterUI(): void {
   masterFilterInput.value = String(state.master.filter);
   masterFilterVal.textContent = formatFreq(normalizedToMasterFreq(state.master.filter));
 }
+
+type SliderKey = Exclude<keyof ChannelParams, 'lfoTarget' | 'muted' | 'trainLocale'>;
 
 function syncChannelCard(card: HTMLElement, params: ChannelParams): void {
   const isActive = params.gain > 0.005;
@@ -579,7 +601,7 @@ function syncChannelCard(card: HTMLElement, params: ChannelParams): void {
   if (reverbLbl) reverbLbl.classList.toggle('lfo-linked', lfoActive && target === 'reverb');
 
   const setVal = (
-    key: keyof Pick<ChannelParams, 'gain' | 'filter' | 'lfo' | 'lfoRate' | 'reverb' | 'closeChance' | 'thunderRate'>,
+    key: SliderKey,
     text: string
   ) => {
     const slider = card.querySelector<HTMLInputElement>(`[data-param="${key}"]`);
@@ -591,6 +613,12 @@ function syncChannelCard(card: HTMLElement, params: ChannelParams): void {
     if (readout) readout.textContent = text;
   };
 
+  if (params.trainDistance !== undefined && params.trainRate !== undefined) {
+    const locale = card.querySelector<HTMLSelectElement>('.train-locale');
+    if (locale) locale.value = params.trainLocale ?? 'us';
+    setVal('trainDistance', `Near → Far · ${Math.round(params.trainDistance * 100)}%`);
+    setVal('trainRate', `Every ${Math.round(trainInterval(params.trainRate))}s avg`);
+  }
   if (params.closeChance !== undefined && params.thunderRate !== undefined) {
     const close = Math.round(params.closeChance * 100);
     setVal('closeChance', `${100 - close}% distant / ${close}% close`);

@@ -546,6 +546,15 @@ input[type='range'].rf-slider.cyan::-moz-range-thumb {
   background: var(--accent-cyan);
 }
 
+.train-locale {
+  background: var(--bg-well);
+  color: var(--accent-cyan);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  padding: 6px;
+}
+
 .ch-sub-params {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

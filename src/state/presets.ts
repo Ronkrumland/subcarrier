@@ -70,6 +70,21 @@ export const BUILTIN_PRESETS: PresetV1[] = [
   },
   {
     version: 1,
+    id: 'builtin-thunderstorm',
+    name: 'Thunderstorm',
+    builtin: true,
+    createdAt: 0,
+    state: buildPresetState(
+      { gain: 0.78, filter: 0.86 },
+      {
+        ran: { gain: 0.7, filter: 0.8, lfo: 0.2, reverb: 0.3 },
+        wnd: { gain: 0.48, filter: 0.68, lfo: 0.5, reverb: 0.42 },
+        thn: { gain: 0.74, closeChance: 0.35, thunderRate: 0.6, reverb: 0.4 },
+      }
+    ),
+  },
+  {
+    version: 1,
     id: 'builtin-cabin-cruise',
     name: 'Cabin Cruise',
     builtin: true,

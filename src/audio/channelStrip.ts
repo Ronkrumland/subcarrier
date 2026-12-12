@@ -1,5 +1,6 @@
 import { createFallbackNoiseBuffer, makeSeamlessLoopBuffer, type NoiseWorkletMode } from './fallbackNoise';
 import { normalizedToChannelFreq, normalizedToLfoRate } from './channels';
+import { TrainHorns } from './trainHorns';
 import { Thunder } from './thunder';
 import type { ChannelDefinition, ChannelParams } from './types';
 
@@ -18,7 +19,7 @@ export class ChannelStrip {
   private readonly reverbSend: GainNode;
   private readonly sourceNodes: AudioNode[] = [];
   private readonly stoppableNodes: Array<{ stop: () => void }> = [];
-  private thunder?: Thunder;
+  private eventVoice?: Thunder | TrainHorns;
   private disposed = false;
 
   constructor(
@@ -136,8 +137,9 @@ export class ChannelStrip {
       return;
     }
 
-    if (mode === 'thunder') {
-      this.thunder = new Thunder(this.ctx, this.toneFilter);
+    if (mode === 'thunder' || mode === 'train') {
+      const Voice = mode === 'train' ? TrainHorns : Thunder;
+      this.eventVoice = new Voice(this.ctx, this.toneFilter);
       return;
     }
 
@@ -278,7 +280,7 @@ export class ChannelStrip {
 
     // Quadratic gain curve for musical fader control
     const targetGain = next.muted ? 0 : next.gain * next.gain;
-    this.thunder?.update(next);
+    this.eventVoice?.update(next);
     this.channelGain.gain.setTargetAtTime(targetGain, now, tau);
 
     // Clamp cutoff safely below Nyquist
@@ -316,7 +318,7 @@ export class ChannelStrip {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.thunder?.stop();
+    this.eventVoice?.stop();
     for (const node of this.stoppableNodes) {
       try {
         node.stop();

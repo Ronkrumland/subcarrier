@@ -50,6 +50,18 @@ export const BUILTIN_CHANNELS: ChannelDefinition[] = [
     },
   },
   {
+    id: 'trn',
+    code: 'TRN',
+    name: 'Train Horns',
+    description: 'Distant railway calls & fading echoes',
+    kind: 'procedural',
+    mode: 'train',
+    defaults: {
+      gain: 0, filter: 0.86, lfo: 0, lfoRate: 0.2, lfoTarget: 'filter', reverb: 0.42, muted: false,
+      trainLocale: 'us', trainDistance: 0.7, trainRate: 0.5,
+    },
+  },
+  {
     id: 'wnd',
     code: 'WND',
     name: 'Wind',
@@ -111,6 +123,10 @@ export function normalizedToMasterFreq(value: number): number {
   const clamped = Math.max(0, Math.min(1, value));
   // Logarithmic 200 Hz -> 20,000 Hz
   return 200 * Math.pow(100, clamped);
+}
+
+export function trainInterval(rate: number): number {
+  return 300 * Math.pow(12 / 300, rate);
 }
 
 export function thunderInterval(rate: number): number {
